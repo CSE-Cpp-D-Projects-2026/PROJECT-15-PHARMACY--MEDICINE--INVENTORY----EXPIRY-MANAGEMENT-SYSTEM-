@@ -45,7 +45,7 @@ public:
     void show(const double& value) {
         cout << fixed << setprecision(2) << value << '\n';
     }
-};
+};#
 
 class Medicine {
 
