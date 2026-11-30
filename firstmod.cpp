@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 
 
 #include <iostream>
@@ -48,7 +48,8 @@ public:
 };
 
 class Medicine {
-private:
+
+    private:
     int id;
     string name, category, unit;
     double price;
@@ -57,15 +58,22 @@ private:
 
 public:
     Medicine() : id(0), name(""), category(""), unit(""), price(0), reorderLevel(0) { ++count; }
+    
+    
     Medicine(int i, string n, string c, string u, double p, int r)
         : id(i), name(n), category(c), unit(u), price(p), reorderLevel(r) { ++count; }
-    Medicine(const Medicine& m)
+    
+    
+        Medicine(const Medicine& m)
         : id(m.id), name(m.name), category(m.category), unit(m.unit),
           price(m.price), reorderLevel(m.reorderLevel) { ++count; }
     ~Medicine() { --count; }
 
 
-int getId() const { return id; }
+
+
+
+    int getId() const { return id; }
     string getName() const { return name; }
     string getCategory() const { return category; }
     string getUnit() const { return unit; }
