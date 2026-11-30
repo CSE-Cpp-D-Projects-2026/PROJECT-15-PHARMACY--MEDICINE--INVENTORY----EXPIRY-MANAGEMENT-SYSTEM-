@@ -1,6 +1,3 @@
-
-
-
 #include <iostream>
 #include <iomanip>
 #include <string>
@@ -10,68 +7,78 @@
 #include <stdexcept>
 using namespace std;
 
+struct Supplier {
+    int id;
+    string name;
+    string phone;
+};
+
 struct Batch {
-    int batchId;int medicineId;int supplierId;int quantity;
-    string receivedDate; string expiryDate;
+    int batchId;
+    int medicineId;
+    int supplierId;
+    int quantity;
+    string receivedDate;
+    string expiryDate;
 };
 
-struct AuditEntry {
-    string action;string date;
-    int batchno;
-    int quantityChange;
+struct Sale {
+    int saleId;
+    int batchId;
+    int medicineId;
+    int quantity;
+    double total;
+    string date;
 };
 
-template <typename T>
-T findId(const vector<T>& records, int id) {
-    for (size_t i = 0; i < records.size(); ++i)
-        if (records[i].getId() == id) return records[i];
-    throw runtime_error("Record not found.");
-}
-
-template <typename T>
-void printValue(const T& value) {
-    cout << value << '\n';
-}
-
-template <typename T>
-class DisplayBox {
-public:
-    void show(const T& value) { cout << value << '\n'; }
+struct AuditLog {
+    string action;
+    string date;
+    int batchId;
+    int changeQty;
 };
 
-template <>
-class DisplayBox<double> {
-public:
-    void show(const double& value) {
-        cout << fixed << setprecision(2) << value << '\n';
+bool isBlank(const string& text) {
+    for (int i = 0; i < (int)text.size(); i++) {
+        if (text[i] != ' ' && text[i] != '\t') {
+            return false;
+        }
     }
-};#
+    return true;
+}
+
+bool isValidDate(const string& d) {
+    return d.size() == 10 && d[4] == '-' && d[7] == '-';
+}
 
 class Medicine {
-
-    private:
+private:
     int id;
-    string name, category, unit;
+    string name;
+    string category;
+    string unit;
     double price;
     int reorderLevel;
-    static int count;
 
 public:
-    Medicine() : id(0), name(""), category(""), unit(""), price(0), reorderLevel(0) { ++count; }
-    
-    
-    Medicine(int i, string n, string c, string u, double p, int r)
-        : id(i), name(n), category(c), unit(u), price(p), reorderLevel(r) { ++count; }
-    
-    
-        Medicine(const Medicine& m)
-        : id(m.id), name(m.name), category(m.category), unit(m.unit),
-          price(m.price), reorderLevel(m.reorderLevel) { ++count; }
-    ~Medicine() { --count; }
+    Medicine() {
+        id = 0;
+        name = "";
+        category = "";
+        unit = "";
+        price = 0.0;
+        reorderLevel = 0;
+    }
 
-
-
-
+    Medicine(int medId, string medName, string medCategory, string medUnit,
+             double medPrice, int medReorder) {
+        id = medId;
+        name = medName;
+        category = medCategory;
+        unit = medUnit;
+        price = medPrice;
+        reorderLevel = medReorder;
+    }
 
     int getId() const { return id; }
     string getName() const { return name; }
@@ -80,25 +87,185 @@ public:
     double getPrice() const { return price; }
     int getReorderLevel() const { return reorderLevel; }
 
-    void setName(string n) { this->name = n; }
-    void setCategory(string c) { category = c; }
-    void setUnit(string u) { unit = u; }
-    void setPrice(double p) { price = p; }
-    void setReorderLevel(int r) { reorderLevel = r; }
-
-    inline bool isValidPrice() const { return price > 0; }
-
-    void display() const {
-        cout << "ID: " << id << " | " << name << " | " << category
-             << " | Unit: " << unit << " | Price: Rs." << fixed << setprecision(2)
-             << price << " | Reorder at: " << reorderLevel << '\n';
+    void updateDetails(string newName, string newCategory, string newUnit,
+                       double newPrice, int newReorder) {
+        name = newName;
+        category = newCategory;
+        unit = newUnit;
+        price = newPrice;
+        reorderLevel = newReorder;
     }
 
-    static int getCount() { return count; }
+    void printInfo(int currentStock) const {
+        cout << "ID: " << id
+             << " | " << name
+             << " | " << category
+             << " | Unit: " << unit
+             << " | Price: Rs." << fixed << setprecision(2) << price
+             << " | Stock: " << currentStock
+             << " | Reorder: " << reorderLevel << '\n';
+    }
+};
 
-    friend bool operator<(const Medicine& a, const Medicine& b) {
-        return a.name < b.name;
+class PharmacyInventory {
+private:
+    vector<Medicine> meds;
+    vector<Supplier> sups;
+    vector<Batch> batches;
+    vector<Sale> sales;
+    vector<AuditLog> logs;
+    int nextSaleId;
+
+    int findMedIndex(int id) const {
+        for (int i = 0; i < (int)meds.size(); i++) {
+            if (meds[i].getId() == id) return i;
+        }
+        return -1;
     }
 
+    int findSupplierIndex(int id) const {
+        for (int i = 0; i < (int)sups.size(); i++) {
+            if (sups[i].id == id) return i;
+        }
+        return -1;
+    }
 
-}
+    int findBatchIndex(int id) const {
+        for (int i = 0; i < (int)batches.size(); i++) {
+            if (batches[i].batchId == id) return i;
+        }
+        return -1;
+    }
+
+    int totalBatchUnitsRecursive(int index) const {
+        if (index >= (int)batches.size()) return 0;
+        return batches[index].quantity + totalBatchUnitsRecursive(index + 1);
+    }
+
+    void addAudit(const string& action, const string& date, int batchId, int changeQty) {
+        AuditLog entry;
+        entry.action = action;
+        entry.date = date;
+        entry.batchId = batchId;
+        entry.changeQty = changeQty;
+        logs.push_back(entry);
+    }
+
+public:
+    PharmacyInventory() {
+        nextSaleId = 1;
+    }
+
+    int getMedStock(int medId) const {
+        int total = 0;
+        for (int i = 0; i < (int)batches.size(); i++) {
+            if (batches[i].medicineId == medId) {
+                total += batches[i].quantity;
+            }
+        }
+        return total;
+    }
+
+    void addMedicine() {
+        int id, reorder;
+        double price;
+        string name, cat, unit;
+
+        cout << "Medicine ID: ";
+        cin >> id;
+        cin.ignore(1000, '\n');
+
+        cout << "Name: ";
+        getline(cin, name);
+        cout << "Category: ";
+        getline(cin, cat);
+        cout << "Unit (e.g., Strip, Bottle): ";
+        getline(cin, unit);
+        cout << "Price (Rs.): ";
+        cin >> price;
+        cout << "Reorder Level: ";
+        cin >> reorder;
+
+        if (id <= 0 || isBlank(name) || isBlank(cat) || isBlank(unit)) {
+            throw invalid_argument("ID must be positive and text fields cannot be empty.");
+        }
+        if (price <= 0 || reorder < 0) {
+            throw invalid_argument("Price must be > 0 and reorder level cannot be negative.");
+        }
+        if (findMedIndex(id) != -1) {
+            throw runtime_error("Medicine ID already exists.");
+        }
+
+        meds.push_back(Medicine(id, name, cat, unit, price, reorder));
+        cout << "Medicine added.\n";
+    }
+
+    void updateMedicine() {
+        int id;
+        cout << "Enter Medicine ID to update: ";
+        cin >> id;
+
+        int idx = findMedIndex(id);
+        if (idx == -1) {
+            throw runtime_error("Medicine not found.");
+        }
+
+        double newPrice;
+        int newReorder;
+        string newName, newCat, newUnit;
+        cin.ignore(1000, '\n');
+
+        cout << "New Name: ";
+        getline(cin, newName);
+        cout << "New Category: ";
+        getline(cin, newCat);
+        cout << "New Unit: ";
+        getline(cin, newUnit);
+        cout << "New Price (Rs.): ";
+        cin >> newPrice;
+        cout << "New Reorder Level: ";
+        cin >> newReorder;
+
+        if (isBlank(newName) || isBlank(newCat) || isBlank(newUnit) ||
+            newPrice <= 0 || newReorder < 0) {
+            throw invalid_argument("Invalid updated values.");
+        }
+
+        meds[idx].updateDetails(newName, newCat, newUnit, newPrice, newReorder);
+        cout << "Medicine updated.\n";
+    }
+
+    void searchMedicine() const {
+        int id;
+        cout << "Enter Medicine ID: ";
+        cin >> id;
+
+        int idx = findMedIndex(id);
+        if (idx == -1) {
+            throw runtime_error("Medicine not found.");
+        }
+
+        meds[idx].printInfo(getMedStock(id));
+    }
+
+    void addSupplier() {
+        Supplier s;
+        cout << "Supplier ID: ";
+        cin >> s.id;
+        cin.ignore(1000, '\n');
+
+        cout << "Supplier Name: ";
+        getline(cin, s.name);
+        cout << "Phone: ";
+        getline(cin, s.phone);
+
+        if (s.id <= 0 || isBlank(s.name) || isBlank(s.phone)) {
+            throw invalid_argument("Supplier ID must be positive and name/phone are required.");
+        }
+        if (findSupplierIndex(s.id) != -1) {
+            throw runtime_error("Supplier ID already exists.");
+        }
+
+        sups.push_back(s);
+        cout << "Supplier added.\n";
+    }
