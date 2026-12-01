@@ -269,3 +269,73 @@ public:
         sups.push_back(s);
         cout << "Supplier added.\n";
     }
+    void receiveBatch() {
+        Batch b;
+        cout << "Batch ID: ";
+        cin >> b.batchId;
+        cout << "Medicine ID: ";
+        cin >> b.medicineId;
+        cout << "Supplier ID: ";
+        cin >> b.supplierId;
+        cout << "Quantity: ";
+        cin >> b.quantity;
+        cin.ignore(1000, '\n');
+
+        cout << "Received Date (YYYY-MM-DD): ";
+        getline(cin, b.receivedDate);
+        cout << "Expiry Date (YYYY-MM-DD): ";
+        getline(cin, b.expiryDate);
+
+        if (b.batchId <= 0 || b.quantity <= 0) {
+            throw invalid_argument("Batch ID and quantity must be positive.");
+        }
+        if (!isValidDate(b.receivedDate) || !isValidDate(b.expiryDate)) {
+            throw invalid_argument("Dates must be in YYYY-MM-DD format.");
+        }
+        if (b.expiryDate < b.receivedDate) {
+            throw invalid_argument("Expiry date cannot be before received date.");
+        }
+        if (findMedIndex(b.medicineId) == -1) {
+            throw runtime_error("Medicine ID does not exist.");
+        }
+        if (findSupplierIndex(b.supplierId) == -1) {
+            throw runtime_error("Supplier ID does not exist.");
+        }
+        if (findBatchIndex(b.batchId) != -1) {
+            throw runtime_error("Batch ID already exists.");
+        }
+
+        batches.push_back(b);
+        addAudit("RECEIPT", b.receivedDate, b.batchId, b.quantity);
+        cout << "Batch received.\n";
+    }
+
+    void adjustStock() {
+        int batchId, newQty;
+        string date;
+
+        cout << "Batch ID: ";
+        cin >> batchId;
+        cout << "New Quantity: ";
+        cin >> newQty;
+        cin.ignore(1000, '\n');
+        cout << "Adjustment Date (YYYY-MM-DD): ";
+        getline(cin, date);
+
+        if (newQty < 0) {
+            throw invalid_argument("Quantity cannot be negative.");
+        }
+        if (!isValidDate(date)) {
+            throw invalid_argument("Date must be in YYYY-MM-DD format.");
+        }
+
+        int idx = findBatchIndex(batchId);
+        if (idx == -1) {
+            throw runtime_error("Batch not found.");
+        }
+
+        int diff = newQty - batches[idx].quantity;
+        batches[idx].quantity = newQty;
+        addAudit("ADJUST", date, batchId, diff);
+        cout << "Stock adjusted.\n";
+    }
