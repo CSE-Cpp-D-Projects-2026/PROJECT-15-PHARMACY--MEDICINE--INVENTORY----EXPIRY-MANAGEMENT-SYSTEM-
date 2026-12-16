@@ -150,6 +150,7 @@ private:
         entry.changeQty = changeQty;
         logs.push_back(entry);
     }
+    
 
 public:
     PharmacyInventory() {
@@ -199,6 +200,21 @@ public:
         meds.push_back(Medicine(id, name, cat, unit, price, reorder));
         cout << "Medicine added.\n";
     }
+
+    void viewStoredFile() {
+    ifstream in("pharmacy_data.txt");
+
+    if (!in) {
+        cout << "File not found!\n";
+        return;
+    }
+    string line;
+    cout << "\n===== STORED FILE DATA =====\n";
+    while (getline(in, line)) {
+        cout << line << '\n';
+    }
+    in.close();
+}
 
     void updateMedicine() {
         int id;
@@ -515,3 +531,169 @@ public:
         out.close();
         cout << "Saved batches to " << filename << '\n';
     }
+
+    void displayBatches() const {
+        if (batches.empty()) { cout << "No batches available.\n"; return; }
+        cout << "\n--- Batch Records ---\n";
+        for (const Batch& b : batches) {
+            cout << "Batch #" << b.batchId << " | Medicine ID: " << b.medicineId
+                 << " | Supplier ID: " << b.supplierId << " | Qty: " << b.quantity
+                 << " | Received: " << b.receivedDate << " | Expiry: " << b.expiryDate << '\n';
+        }
+    }
+
+    void searchBatch() const {
+        int id; cout << "Enter Batch ID: "; cin >> id;
+        int idx = findBatchIndex(id);
+        if (idx == -1) throw runtime_error("Batch not found.");
+        const Batch& b = batches[idx];
+        cout << "Batch #" << b.batchId << " | Medicine ID: " << b.medicineId
+             << " | Supplier ID: " << b.supplierId << " | Qty: " << b.quantity
+             << " | Received: " << b.receivedDate << " | Expiry: " << b.expiryDate << '\n';
+    }
+
+    void modifyBatch() {
+        int id, qty; string received, expiry;
+        cout << "Batch ID to modify: "; cin >> id;
+        int idx = findBatchIndex(id);
+        if (idx == -1) throw runtime_error("Batch not found.");
+        cout << "New quantity: "; cin >> qty; cin.ignore(1000, '\n');
+        cout << "New received date (YYYY-MM-DD): "; getline(cin, received);
+        cout << "New expiry date (YYYY-MM-DD): "; getline(cin, expiry);
+        if (qty < 0 || !isValidDate(received) || !isValidDate(expiry) || expiry < received)
+            throw invalid_argument("Invalid quantity or dates.");
+        int diff = qty - batches[idx].quantity;
+        batches[idx].quantity = qty;
+        batches[idx].receivedDate = received;
+        batches[idx].expiryDate = expiry;
+        addAudit("BATCH_MODIFY", received, id, diff);
+        cout << "Batch updated.\n";
+    }
+
+    void displaySales() const {
+        if (sales.empty()) { cout << "No sales recorded.\n"; return; }
+        cout << "\n--- Sales Records ---\n";
+        for (const Sale& s : sales)
+            cout << "Sale #" << s.saleId << " | Batch #" << s.batchId
+                 << " | Medicine ID: " << s.medicineId << " | Qty: " << s.quantity
+                 << " | Total: Rs." << fixed << setprecision(2) << s.total
+                 << " | Date: " << s.date << '\n';
+    }
+
+    void saveAllData() const {
+        // Field-wise text persistence for medicines, suppliers, batches, sales, and audit log.
+        ofstream out("pharmacy_data.txt");
+        if (!out) throw runtime_error("Could not open pharmacy_data.txt for writing.");
+        out << meds.size() << '\n';
+        for (const Medicine& m : meds)
+            out << m.getId() << '\n' << m.getName() << '\n' << m.getCategory() << '\n'
+                << m.getUnit() << '\n' << m.getPrice() << '\n' << m.getReorderLevel() << '\n';
+        out << sups.size() << '\n';
+        for (const Supplier& s : sups) out << s.id << '\n' << s.name << '\n' << s.phone << '\n';
+        out << batches.size() << '\n';
+        for (const Batch& b : batches)
+            out << b.batchId << '\n' << b.medicineId << '\n' << b.supplierId << '\n' << b.quantity
+                << '\n' << b.receivedDate << '\n' << b.expiryDate << '\n';
+        out << sales.size() << '\n';
+        for (const Sale& s : sales)
+            out << s.saleId << '\n' << s.batchId << '\n' << s.medicineId << '\n' << s.quantity
+                << '\n' << s.total << '\n' << s.date << '\n';
+        out << logs.size() << '\n';
+        for (const AuditLog& l : logs)
+            out << l.action << '\n' << l.date << '\n' << l.batchId << '\n' << l.changeQty << '\n';
+        if (!out) throw runtime_error("Failure while writing pharmacy_data.txt.");
+        cout << "All records saved.\n";
+    }
+
+    void loadAllData() {
+        ifstream in("pharmacy_data.txt");
+        if (!in) { cout << "No saved data found; starting empty.\n"; return; }
+        vector<Medicine> loadedMeds; vector<Supplier> loadedSups;
+        vector<Batch> loadedBatches; vector<Sale> loadedSales; vector<AuditLog> loadedLogs;
+        int n;
+        if (!(in >> n) || n < 0 || n > 100000) throw runtime_error("Invalid medicine count.");
+        in.ignore(1000, '\n');
+        for (int i=0;i<n;i++) {
+            int id,reorder; double price; string name,cat,unit;
+            if (!(in>>id)) throw runtime_error("Corrupt medicine data."); in.ignore(1000,'\n');
+            getline(in,name); getline(in,cat); getline(in,unit);
+            if (!(in>>price>>reorder)) throw runtime_error("Corrupt medicine data."); in.ignore(1000,'\n');
+            loadedMeds.push_back(Medicine(id,name,cat,unit,price,reorder));
+        }
+        if (!(in>>n) || n<0 || n>100000) throw runtime_error("Invalid supplier count."); in.ignore(1000,'\n');
+        for(int i=0;i<n;i++){ Supplier s; if(!(in>>s.id)) throw runtime_error("Corrupt supplier data."); in.ignore(1000,'\n'); getline(in,s.name); getline(in,s.phone); loadedSups.push_back(s); }
+        if (!(in>>n) || n<0 || n>100000) throw runtime_error("Invalid batch count."); in.ignore(1000,'\n');
+        for(int i=0;i<n;i++){ Batch b; if(!(in>>b.batchId>>b.medicineId>>b.supplierId>>b.quantity)) throw runtime_error("Corrupt batch data."); in.ignore(1000,'\n'); getline(in,b.receivedDate); getline(in,b.expiryDate); loadedBatches.push_back(b); }
+        if (!(in>>n) || n<0 || n>100000) throw runtime_error("Invalid sales count."); in.ignore(1000,'\n');
+        int maxSale=0;
+        for(int i=0;i<n;i++){ Sale s; if(!(in>>s.saleId>>s.batchId>>s.medicineId>>s.quantity>>s.total)) throw runtime_error("Corrupt sales data."); in.ignore(1000,'\n'); getline(in,s.date); maxSale=max(maxSale,s.saleId); loadedSales.push_back(s); }
+        if (!(in>>n) || n<0 || n>100000) throw runtime_error("Invalid audit count."); in.ignore(1000,'\n');
+        for(int i=0;i<n;i++){ AuditLog l; getline(in,l.action); getline(in,l.date); if(!(in>>l.batchId>>l.changeQty)) throw runtime_error("Corrupt audit data."); in.ignore(1000,'\n'); loadedLogs.push_back(l); }
+        meds.swap(loadedMeds); sups.swap(loadedSups); batches.swap(loadedBatches);
+        sales.swap(loadedSales); logs.swap(loadedLogs); nextSaleId=maxSale+1;
+        cout << "Saved records loaded successfully.\n";
+    }
+};
+
+int main() {
+    PharmacyInventory pharmacy;
+    try { pharmacy.loadAllData(); }
+    catch (const exception& e) { cerr << "Load error: " << e.what() << '\n'; }
+
+    int choice;
+    do {
+        cout << "\n===== PHARMACY MEDICINE INVENTORY SYSTEM =====\n"
+             << "1. Add medicine\n2. Update medicine\n3. Search medicine\n4. Add supplier\n"
+             << "5. Receive batch\n6. Adjust stock\n7. Record sale\n8. Medicines sorted by name\n"
+             << "9. Expiry/low-stock/audit reports\n10. Save text report\n11. Save batches binary\n"
+             << "12. Display batches\n13. Search batch\n14. Modify batch\n15. Display sales\n"
+             << "16. Save all data\n17. Exit\n18.View stored file data\nChoice:";
+        if (!(cin >> choice)) { cin.clear(); cin.ignore(10000,'\n'); cout << "Invalid menu input.\n"; continue; }
+        cin.ignore(10000,'\n');
+        try {
+            switch(choice) {
+                case 1: pharmacy.addMedicine(); 
+                break;
+                case 2: pharmacy.updateMedicine(); 
+                break;
+                case 3: pharmacy.searchMedicine(); 
+                
+                break;
+                case 4: pharmacy.addSupplier();
+                 break;
+                case 5: pharmacy.receiveBatch();
+                 break;
+                case 6: pharmacy.adjustStock();
+                 break;
+                case 7: pharmacy.recordSale();
+                 break;
+                case 8: pharmacy.showMedicinesSorted(); 
+                break;
+                case 9: pharmacy.showAlertsAndReports(); 
+                break;
+                case 10: pharmacy.saveTextReport();
+                 break;
+                case 11: pharmacy.saveBatchesBinary(); 
+                break;
+                case 12: pharmacy.displayBatches();
+                 break;
+                case 13: pharmacy.searchBatch();
+                break;
+                case 14: pharmacy.modifyBatch(); 
+                break;
+                case 15: pharmacy.displaySales();
+                 break;
+                case 16: pharmacy.saveAllData(); 
+                break;
+                case 17: pharmacy.saveAllData(); cout << "Exiting...\n";
+                 break;
+                case 18: pharmacy.viewStoredFile();
+                break;
+                default: cout << "Invalid menu option. Choose 1-17.\n";
+            }
+        } catch (const exception& e) {
+            cout << "Error: " << e.what() << '\n';
+        }
+    } while(choice != 17);
+    return 0;
+}
